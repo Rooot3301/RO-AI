@@ -14,6 +14,8 @@ import RunsPage from './pages/Runs';
 import RunDetailPage from './pages/RunDetail';
 import SchedulesPage from './pages/Schedules';
 import InboxPage from './pages/Inbox';
+import FeedPage from './pages/Feed';
+import LibraryPage from './pages/Library';
 import LogsPage from './pages/Logs';
 import ProvidersPage from './pages/Providers';
 import StatsPage from './pages/Stats';
@@ -71,6 +73,9 @@ export default function App() {
             <Route path="inbox" element={<InboxPage />} />
             <Route path="logs" element={<LogsPage />} />
             <Route path="stats" element={<StatsPage />} />
+            <Route path="feed" element={<FeedPage />} />
+            <Route path="library" element={<LibraryPage />} />
+            <Route path="library/:runId" element={<LibraryPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="providers" element={<ProvidersPage />} />
             <Route path="office/*" element={<OfficeView />} />

@@ -27,8 +27,11 @@ if mode == "auth":
 if mode == "rate":
     out({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1900000000, "rateLimitType": "five_hour"}})
     out({"type": "result", "subtype": "success", "is_error": True, "result": "5-hour limit reached ∙ resets 3pm", "session_id": "sess-1234", "num_turns": 1}); sys.exit(1)
-if "vie intérieure d'une petite société" in prompt or "Suite de la journée sur le fil interne" in prompt:
-    if "Suite de la journée" in prompt:
+if "vie intérieure d'une petite société" in prompt or "Suite de la journée sur le fil interne" in prompt or "le FONDATEUR" in prompt:
+    if "le FONDATEUR" in prompt:
+        soc = {"replies": [{"post": "p1", "author": "a1", "text": "Merci, ça fait plaisir !"}, {"post": "p1", "author": "zz", "text": "fantôme"}],
+               "likes": [{"post": "p1", "author": "a2"}]}
+    elif "Suite de la journée" in prompt:
         soc = {"replies": [{"post": "p1", "author": "a2", "time": "15:10", "text": "Bien vu @veilleur !"}, {"post": "p99", "author": "a2", "text": "x"}],
                "likes": [{"post": "p1", "author": "a2"}], "posts": [{"author": "a2", "kind": "pensee", "time": "16:00", "text": "Je repense à ce matin."}]}
     else:

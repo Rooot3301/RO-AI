@@ -41,7 +41,7 @@ import type { DeskLook } from './props.ts';
 export interface RenderUi { hoverId: string | null; selectedId: string | null; showNames: boolean; editKey?: string | null; editOk?: boolean; ghost?: { col: number; row: number; w: number; h: number; ok: boolean } | null }
 
 const ERROR_ICON = { auth_expired: 'auth_expired', rate_limited: 'rate_limited', denied: 'denied', timeout: 'timeout', transient: 'transient', failed: 'failed' } as const;
-const SCREEN_GLOW: Record<ScreenMode, string> = { off: '', standby: '', read: '#f5a742', code: '#4ccaa1', terminal: '#4ccaa1', web: '#6fb0f2', mcp: '#a58be0', generic: '#f5a742', error: '#f26d5d', quota: '#e6c04c' };
+const SCREEN_GLOW: Record<ScreenMode, string> = { off: '', standby: '', read: '#f5a742', code: '#4ccaa1', terminal: '#4ccaa1', web: '#6fb0f2', mcp: '#a58be0', generic: '#f5a742', error: '#f26d5d', quota: '#e6c04c', chat: '#f5a742' };
 const KIND_ICON: Partial<Record<ScreenMode, { icon: IconName; color: string }>> = {
   read: { icon: 'read', color: UI.amber }, code: { icon: 'code', color: UI.ok }, terminal: { icon: 'code', color: UI.ok }, web: { icon: 'web', color: UI.info }, mcp: { icon: 'plug', color: UI.plug },
 };
@@ -657,6 +657,18 @@ export class OfficeRenderer {
         ctx.fillStyle = '#6fb0f2'; ctx.fillRect(x, y, w, 1.8);
         ctx.fillStyle = '#c5d8ef'; ctx.fillRect(x + 1, y + 3, w * 0.4, h - 5); ctx.fillRect(x + w * 0.48, y + 3, w * 0.45, 1.2); ctx.fillRect(x + w * 0.48, y + 5.4, w * 0.35, 1.2);
         ctx.fillStyle = '#2f7fd6'; ctx.fillRect(x, y + h - 0.8, ((t * 0.6) % 1) * w, 0.8);
+        break;
+      }
+      case 'chat': { // discussion en cours avec l'utilisateur : messagerie, bulles qui défilent, points de saisie
+        ctx.fillStyle = '#f4f1ea'; ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#f5a742'; ctx.fillRect(x, y, w, 1.6);
+        const off = this.decor ? (t * 1.2) % 3.2 : 0, lines = [0, 1, 2, 3];
+        for (const k of lines) {
+          const yy = y + 2.6 + k * 3.2 - off; if (yy < y + 1.6 || yy > y + h - 2.2) continue;
+          const me = k % 2 === 1, bw = w * (me ? 0.42 : 0.55);
+          ctx.fillStyle = me ? '#f5c27a' : '#d9dde3'; rr(ctx, me ? x + w - bw - 1 : x + 1, yy, bw, 2, 0.8); ctx.fill();
+        }
+        if (!secondary && this.decor) { ctx.fillStyle = '#8a8f98'; for (let d = 0; d < 3; d++) { const on = Math.floor(t * 3) % 3 === d; ctx.globalAlpha = on ? 1 : 0.35; ctx.beginPath(); ctx.arc(x + 2.2 + d * 1.6, y + h - 1.2, 0.45, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }
         break;
       }
       case 'mcp': {

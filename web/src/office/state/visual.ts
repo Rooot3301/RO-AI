@@ -8,7 +8,7 @@ import type { OfficeAgentModel } from './model.ts';
  * (conversation réelle avec l'utilisateur) ; library = range un rapport réel ; free = libre (social) ; none = absent. */
 export type Place = 'desk' | 'stand' | 'approval' | 'meeting' | 'library' | 'free' | 'none';
 export type Pose = 'type' | 'terminal' | 'read' | 'web' | 'idle' | 'alarm' | 'quota' | 'wait' | 'hand' | 'cheer' | 'none';
-export type ScreenMode = 'off' | 'standby' | 'read' | 'code' | 'terminal' | 'web' | 'mcp' | 'generic' | 'error' | 'quota';
+export type ScreenMode = 'off' | 'standby' | 'read' | 'code' | 'terminal' | 'web' | 'mcp' | 'generic' | 'error' | 'quota' | 'chat';
 
 export interface Visual {
   place: Place;
@@ -51,7 +51,8 @@ export function selectVisual(a: OfficeAgentModel, nowMs: number, out: Visual): V
       return out;
     case 'working': {
       const kind = a.toolKind;
-      if (conv) { out.place = 'meeting'; out.pose = 'type'; out.talk = conv.via; out.connector = kind === 'mcp'; out.errorBadge = a.errorClass; return out; }
+      // conversation réelle : il répond à son poste, l'écran affiche la discussion
+      if (conv) { out.place = 'desk'; out.pose = 'type'; out.screen = 'chat'; out.talk = conv.via; out.connector = kind === 'mcp'; out.errorBadge = a.errorClass; return out; }
       out.place = 'desk';
       out.pose = kind ? POSE_BY_KIND[kind] : 'type';
       out.screen = kind ? SCREEN_BY_KIND[kind] : 'generic';
@@ -61,7 +62,7 @@ export function selectVisual(a: OfficeAgentModel, nowMs: number, out: Visual): V
     }
     case 'waiting':
       if (a.waitKind === 'approval') { out.place = 'approval'; out.pose = 'hand'; }
-      else if (conv) { out.place = 'meeting'; out.pose = 'idle'; out.talk = conv.via; }
+      else if (conv) { out.place = 'desk'; out.pose = 'read'; out.screen = 'chat'; out.talk = conv.via; }
       else { out.place = 'stand'; out.pose = 'wait'; out.screen = 'standby'; }
       out.errorBadge = a.errorClass;
       return out;
@@ -72,7 +73,7 @@ export function selectVisual(a: OfficeAgentModel, nowMs: number, out: Visual): V
       else { out.pose = 'alarm'; out.screen = 'error'; }
       return out;
     default: { // idle
-      if (conv) { out.place = 'meeting'; out.pose = 'idle'; out.talk = conv.via; return out; }
+      if (conv) { out.place = 'desk'; out.pose = 'idle'; out.screen = 'chat'; out.talk = conv.via; return out; } // reste à son poste, la discussion ouverte
       for (let i = 0; i < a.effects.length; i++) if (a.effects[i].kind === 'success' && a.effects[i].until > nowMs) { out.place = 'stand'; out.pose = 'cheer'; out.success = true; out.screen = 'standby'; return out; }
       if (a.filedUntil && a.filedUntil > nowMs) { out.place = 'library'; out.pose = 'none'; return out; }
       out.place = 'free'; out.pose = 'idle'; out.ambient = true;

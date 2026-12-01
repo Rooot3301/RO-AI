@@ -15,6 +15,8 @@ from .executor import Executor
 from .providers import Adapter, ClaudeAdapter, CodexAdapter, RunContext
 from .briefs import extract_brief
 from .providers.claude import apply_memory_update
+from .team import team_context
+from .library import previous_report
 from .providers.status import ProviderStatus
 from .redact import redact_text
 
@@ -245,6 +247,21 @@ class Worker:
             run_dir.mkdir(parents=True, exist_ok=True)
             timeout_s = int((agent["config"] or {}).get("max_runtime_s") or self.s.default_timeout_s)
             binp = self.s.claude_bin if agent["provider"] == "claude" else self.s.codex_bin
+            if (agent["config"] or {}).get("team_context"):
+                # conscience d'équipe : contexte réel (hiérarchie, collègues, journal, fil) ajouté à la mission de cette exécution
+                try:
+                    block = team_context(self.db, agent)
+                    agent = {**agent, "mission": ((agent.get("mission") or "").rstrip() + "\n\n" + block).strip()}
+                except Exception:  # noqa: BLE001 — sans contexte plutôt que sans exécution
+                    pass
+            if (agent["config"] or {}).get("recall_previous", True) and not resume:
+                # bibliothèque : le rapport précédent de la même série, pour ne pas se répéter et signaler ce qui a changé
+                try:
+                    prev = previous_report(self.db, run_id, aid)
+                    if prev:
+                        agent = {**agent, "mission": ((agent.get("mission") or "").rstrip() + "\n\n" + prev).strip()}
+                except Exception:  # noqa: BLE001
+                    pass
             ctx = RunContext(run_id, agent, prompt, cwd, run_dir, timeout_s, self.s.agent_home, binp, resume_session=resume)
             cmd = adapter.build(ctx)
             for p, content in cmd.files.items():

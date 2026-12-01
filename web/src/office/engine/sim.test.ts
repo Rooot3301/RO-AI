@@ -217,7 +217,7 @@ test('cadence : 0 si tout est figé (sans animations), 30 au travail, 60 en marc
   assert.equal(work.motionFps(0), 60);
 });
 
-test('conversation réelle : assis en salle de réunion (chaises distinctes) ; rapport réel : se rend à la bibliothèque', () => {
+test('conversation réelle : à son poste, écran de discussion ; rapport réel : se rend à la bibliothèque', () => {
   const conv = (id: string) => ({ via: 'chat' as const, runId: `r_${id}`, active: true, lastAt: '', until: Infinity });
   const w = world([
     mk('a', { state: 'working', toolKind: 'read', runId: 'r_a', conv: conv('a') }),
@@ -228,9 +228,8 @@ test('conversation réelle : assis en salle de réunion (chaises distinctes) ; r
   w.update(0.016, 0);
   run(w, 40);
   const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id) => w.byId.get(id)!);
-  assert.equal(roomOf(w, a.x, a.y)?.kind, 'meeting'); assert.equal(a.mode, Mode.SIT); assert.equal(a.anim, 'type');
-  assert.equal(roomOf(w, b.x, b.y)?.kind, 'meeting'); assert.equal(b.mode, Mode.SIT);
-  assert.ok(a.x !== b.x || a.y !== b.y, 'chaises distinctes');
+  assert.equal(a.atDesk, true); assert.equal(a.mode, Mode.SIT); assert.equal(a.anim, 'type'); assert.equal(a.vis.screen, 'chat');
+  assert.equal(b.atDesk, true); assert.equal(b.mode, Mode.SIT); assert.equal(b.vis.screen, 'chat');
   assert.equal(roomOf(w, c.x, c.y)?.kind, 'library'); assert.equal(c.anim, 'browse');
   assert.equal(d.atDesk, true, 'mission ordinaire : à son poste, même pendant une conversation récente');
   // la vie sociale ne s'installe jamais en salle de réunion

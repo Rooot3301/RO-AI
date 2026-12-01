@@ -5,6 +5,9 @@ import { Banner, Button, LoadError, Led, Panel, Skeleton, Tag, type LedTone } fr
 import { Field, Seg, Switch } from '../components/ui/forms';
 import { ConfirmDialog } from '../components/ui/Modal';
 import { WebhookPanel } from './WebhookPanel';
+import { BackupSection } from './settings/BackupSection';
+import { SocietySection } from './settings/SocietySection';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { CopyButton } from '../components/ui/domain';
 import { Rel } from '../components/ui/Time';
 import { useDocumentTitle } from '../hooks/useNow';
@@ -20,8 +23,17 @@ const STATE_LED: Record<keyof typeof DISCORD_STATE_LABEL, { tone: LedTone; busy?
 type Live = Pick<DiscordSettings, 'status' | 'token_set' | 'invite_url'>;
 const safeHttp = (u: string | null): string | null => { try { const x = new URL(u ?? ''); return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : null; } catch { return null; } };
 
+const SECTIONS = [
+  { id: 'discord', label: 'Discord', sub: 'Bot, notifications, commandes' },
+  { id: 'sauvegardes', label: 'Sauvegardes', sub: 'Archives quotidiennes vérifiées' },
+  { id: 'bureau', label: 'Vie du bureau', sub: 'Fil interne, consommation' },
+] as const;
+type SectionId = (typeof SECTIONS)[number]['id'];
+
 export default function SettingsPage() {
   useDocumentTitle('Paramètres');
+  const loc = useLocation(), nav = useNavigate();
+  const sec: SectionId = (SECTIONS.find((x) => `#${x.id}` === loc.hash)?.id ?? 'discord');
   const [server, setServer] = useState<DiscordSettings | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +65,15 @@ export default function SettingsPage() {
           <p className="page__sub">Configuration de la plateforme. Les réglages sont enregistrés sur le serveur.</p>
         </div>
       </div>
-      {error && !server ? <LoadError message={error} onRetry={load} />
+      <nav className="settings-tabs" aria-label="Sections des paramètres">
+        {SECTIONS.map((x) => (
+          <button key={x.id} type="button" className={`settings-tab${sec === x.id ? ' is-on' : ''}`} aria-current={sec === x.id ? 'page' : undefined} onClick={() => nav({ hash: `#${x.id}` }, { replace: true })}>
+            <span className="settings-tab__label">{x.label}</span><span className="settings-tab__sub">{x.sub}</span>
+          </button>
+        ))}
+      </nav>
+      {sec === 'sauvegardes' ? <BackupSection /> : sec === 'bureau' ? <SocietySection />
+        : error && !server ? <LoadError message={error} onRetry={load} />
         : !server || !live ? <div className="panel"><Skeleton rows={8} /></div>
         : <DiscordSection server={server} live={live} onSaved={(s) => { setServer(s); setLive({ status: s.status, token_set: s.token_set, invite_url: s.invite_url }); }} />}
     </div>

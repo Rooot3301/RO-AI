@@ -73,13 +73,14 @@ class DiscordService:
             return "disabled"
         if not (self._token and self.cfg.owner_id):
             return "incomplete"
-        if self._ready.is_set():
+        c = self._client
+        if self._ready.is_set() or (c is not None and c.is_ready() and not c.is_closed()):
             return "connected"
         return "error" if self._error else "connecting"
 
     def public(self) -> dict:
         return {**self.cfg.model_dump(), "token_set": bool(self._token), "webhook_set": bool(self._webhook),
-                "status": {"state": self.state(), "bot_user": self._bot_user if self._ready.is_set() else None,
+                "status": {"state": self.state(), "bot_user": self._bot_user if self.state() == "connected" else None,
                            "last_sent_at": self._last_sent, "last_error": self._error,
                            "webhook": {"last_sent_at": self._wh_last_sent, "last_error": self._wh_error}},
                 "invite_url": invite_url(self.cfg)}
@@ -170,6 +171,14 @@ class DiscordService:
         @client.event
         async def on_disconnect() -> None:
             self._ready.clear()
+
+        @client.event
+        async def on_resumed() -> None:
+            # reprise de session après une coupure réseau : discord.py n'appelle pas on_ready dans ce cas
+            if client.user:
+                self._bot_user = str(client.user)
+            self._error = None
+            self._ready.set()
 
         @client.event
         async def on_interaction(interaction) -> None:

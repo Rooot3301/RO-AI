@@ -12,6 +12,8 @@ export const IconOffice = I(<><path d="M2.5 2.5h11v11h-11zM2.5 8h11M8 2.5V8" /><
 export const IconProviders = I(<><path d="M8 2.5v4M5.5 2.5v4M10.5 2.5v4" /><path d="M4 6.5h8v2.5a4 4 0 0 1-8 0z" /><path d="M8 13v1.5" /></>);
 export const IconLogout = I(<><path d="M6.5 2.5h-4v11h4M6.5 8h7M11 5.5 13.5 8 11 10.5" /></>);
 export const IconInbox = I(<><path d="M2.5 9.5 4 3.5h8l1.5 6v4h-11z" /><path d="M2.5 9.5h3.2l.8 1.5h3l.8-1.5h3.2" /></>);
+export const IconFeed = I(<><rect x="2.5" y="2.5" width="11" height="11" rx="2" /><path d="M5 6h6M5 8.5h6M5 11h3.5" /></>);
+export const IconLibrary = I(<><path d="M3 2.5v11M6 2.5v11" /><path d="M8.6 3.2l2.9-.8 2.4 10.6-2.9.8z" /><path d="M2 13.5h12" /></>);
 export const IconPlus = I(<path d="M8 3v10M3 8h10" />);
 export const IconPlay = I(<path d="M4.5 3l8 5-8 5z" />);
 export const IconRefresh = I(<><path d="M13 8a5 5 0 1 1-1.6-3.7" /><path d="M13 2.5v3h-3" /></>);

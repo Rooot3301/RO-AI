@@ -22,6 +22,8 @@ from .db import Database, new_id, now_iso
 from .devwork import DevWork
 from .inbox import Inbox, InboxError
 from .society import Society
+from .backup import Backups
+from .library import Library
 from .discord_service import DiscordService
 from .discord_settings import AgentWebhookIn, DiscordSettingsIn, DiscordTestIn
 from .events import EventJournal
@@ -150,7 +152,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         await executor.detect()
         await worker.start()
-        tasks = [asyncio.create_task(scheduler.loop()), asyncio.create_task(housekeeping()), asyncio.create_task(inbox_loop()), asyncio.create_task(society.loop())]
+        tasks = [asyncio.create_task(scheduler.loop()), asyncio.create_task(housekeeping()), asyncio.create_task(inbox_loop()), asyncio.create_task(society.loop()), asyncio.create_task(backups.loop()), asyncio.create_task(library.loop())]
         await discord_svc.start()
         for pid in ("claude", "codex"):
             try:
@@ -177,6 +179,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     devwork = app.state.devwork = DevWork()
     inbox = app.state.inbox = Inbox(db, journal, worker, s.workspace_dir)
     society = app.state.society = Society(s, db, journal, executor, worker, status, ADAPTERS)
+    backups = app.state.backups = Backups(s, db, journal)
+    library = app.state.library = Library(db, s.data_dir.parent / "library", journal)
     register_profiles(app, s, db, journal, executor, worker, status)
 
     # --- santé et système -----------------------------------------------------
@@ -651,6 +655,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"seq": seq, "now": now_iso(), "departments": depts, "agents": agents, "profiles": app.state.office_profiles(),
                 "control": {"paused": bool(ctl.get("paused")), "since": ctl.get("since"), "reason": ctl.get("reason")}}
 
+    @app.get("/api/library")
+    def library_list(q: str = Query("", max_length=200), dept: str = Query("", max_length=80), agent: str = Query("", max_length=40),
+                     series: str = Query("", max_length=120), limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)):
+        """Bibliothèque : rapports rangés (rayon → agent → série), recherche plein texte, arbre de rangement."""
+        return library.list(q, dept, agent, series, limit, offset)
+
+    @app.get("/api/library/{run_id}")
+    def library_get(run_id: str):
+        doc = library.get(run_id)
+        if not doc:
+            raise HTTPException(404, "rapport introuvable dans la bibliothèque")
+        return doc
+
     @app.get("/api/office/archive")
     def office_archive(limit: int = Query(40, ge=1, le=100)):
         """Bibliothèque du bureau : derniers rapports réels (missions réussies avec un résultat, hors conversations)."""
@@ -722,6 +739,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def inbox_deliveries(limit: int = Query(50, ge=1, le=200)):
         return {"deliveries": inbox.deliveries(limit)}
 
+    # --- sauvegardes locales (base vérifiée, configuration, dossiers des agents, scripts) -----------------------------
+    @app.get("/api/backups")
+    def backups_get():
+        return backups.report()
+
+    @app.post("/api/backups", status_code=202)
+    async def backups_now():
+        if backups.running:
+            raise HTTPException(409, "sauvegarde déjà en cours")
+
+        async def go() -> None:
+            try:
+                await backups.run(True)
+            except Exception:  # noqa: BLE001 — échec enregistré et signalé
+                pass
+        backups.running = True
+        asyncio.create_task(go())
+        return {"status": "running"}
+
+    @app.put("/api/backups/settings")
+    def backups_settings(body: dict):
+        try:
+            return backups.set_settings(bool(body.get("enabled", True)), int(body.get("hour", 3)), int(body.get("keep", 14)))
+        except (ValueError, TypeError) as e:
+            raise HTTPException(422, str(e))
+
+    @app.delete("/api/backups/{name}", status_code=204)
+    def backups_delete(name: str):
+        try:
+            backups.delete(name)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        except FileNotFoundError:
+            raise HTTPException(404, "sauvegarde introuvable")
+        return Response(status_code=204)
+
     # --- vie intérieure (journal, fil interne, dialogues ; Claude Haiku, 1 appel par jour, plafonné) -------------------
     @app.get("/api/office/society")
     def society_get():
@@ -753,7 +806,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.put("/api/office/society/settings")
     def society_settings(body: dict):
-        return society.set_enabled(bool(body.get("enabled", True)))
+        if "user_name" in body:
+            society.set_user_name(str(body.get("user_name") or ""))
+        if "enabled" in body:
+            return society.set_enabled(bool(body.get("enabled", True)))
+        return society.view()
+
+    # l'utilisateur sur le fil : publier, commenter, aimer (les agents répondent par une édition plafonnée)
+    @app.post("/api/office/society/posts", status_code=201)
+    def society_user_post(body: dict):
+        try:
+            return society.user_post(body.get("text"))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
+    @app.post("/api/office/society/posts/{pid}/replies", status_code=201)
+    def society_user_reply(pid: str, body: dict):
+        try:
+            return society.user_reply(pid, body.get("text"))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        except KeyError:
+            raise HTTPException(404, "publication introuvable")
+
+    @app.post("/api/office/society/posts/{pid}/like")
+    def society_user_like(pid: str):
+        try:
+            return society.user_like(pid)
+        except KeyError:
+            raise HTTPException(404, "publication introuvable")
 
     # --- sessions Claude Code qui développent RO·AI (hook local, salle serveur du bureau) -------------------------
     @app.post("/api/devwork/ingest", status_code=204)

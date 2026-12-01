@@ -57,14 +57,15 @@ test('working avec erreur antérieure : pastille discrète, pas d\'alarme', () =
   assert.equal(v.alarm, null);
 });
 
-test('salle de réunion et bibliothèque : uniquement sur données réelles, l’état réel prioritaire', async () => {
+test('conversation au poste (écran de discussion) et bibliothèque : uniquement sur données réelles, l’état réel prioritaire', async () => {
   const { visualOf } = await import('./visual.ts');
   const base = { id: 'a', name: 'A', department: 'D', sprite: 0, state: 'working' as const, waitKind: null, activity: null, toolKind: 'read' as const, runId: 'r1', errorClass: null, since: '', effects: [], origin: { seq: 0, type: 's', run_id: null, ts: '' } };
   const now = 1_000_000;
   const conv = (o: object) => ({ via: 'chat' as const, runId: 'r1', active: true, lastAt: '', until: Infinity, ...o });
-  assert.equal(visualOf({ ...base, conv: conv({}) }, now).place, 'meeting');
+  assert.equal(visualOf({ ...base, conv: conv({}) }, now).place, 'desk');
+  assert.equal(visualOf({ ...base, conv: conv({}) }, now).screen, 'chat');
   assert.equal(visualOf({ ...base, conv: conv({ runId: 'autre' }) }, now).place, 'desk', 'mission ordinaire pendant une conversation : au poste');
-  assert.equal(visualOf({ ...base, state: 'idle', runId: null, conv: conv({ active: false, until: now + 1000 }) }, now).place, 'meeting');
+  assert.equal(visualOf({ ...base, state: 'idle', runId: null, conv: conv({ active: false, until: now + 1000 }) }, now).screen, 'chat', 'reste à son poste, la discussion ouverte');
   assert.equal(visualOf({ ...base, state: 'idle', runId: null, conv: conv({ active: false, until: now - 1 }) }, now).place, 'free');
   assert.equal(visualOf({ ...base, state: 'waiting', waitKind: 'approval', conv: conv({}) }, now).place, 'approval');
   assert.equal(visualOf({ ...base, state: 'error', errorClass: 'failed', conv: conv({ active: false, until: now + 1000 }) }, now).place, 'desk');

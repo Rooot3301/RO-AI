@@ -28,7 +28,10 @@ from .profiles import default_profile
 from .redact import redact_text
 
 PARIS = ZoneInfo("Europe/Paris")
-DAILY_CAP = 4                 # appels au plus par jour (éditions automatiques + manuelles)
+DAILY_CAP = 6                 # appels au plus par jour (éditions automatiques, manuelles et réponses au fondateur)
+USER_ID = "__user__"          # l'utilisateur sur le fil (« Le fondateur » ; son vrai nom n'est jamais envoyé au modèle)
+REPLY_DEBOUNCE_S = 60         # on laisse le temps d'écrire plusieurs commentaires avant de faire répondre les agents
+REPLY_MIN_GAP_S = 600         # au plus une édition de réponse toutes les 10 min
 LIMIT_GUARD_PCT = 60          # au-delà : on n'appelle pas
 MORNING_HOUR, AFTERNOON_HOUR, LAST_HOUR = 7, 14, 19
 TIMEOUT_S = 180
@@ -127,7 +130,8 @@ def society_prompt(ctx: dict) -> str:
     keys = [a["key"] for a in ctx["agents"]]
     n_dlg = min(12, max(0, len(keys) * (len(keys) - 1)))
     return (
-        "Tu écris la vie intérieure d'une petite société, RO·AI, dont les employés sont des agents IA qui travaillent sur un serveur. "
+        "Tu écris la vie intérieure d'une petite société, RO·AI, dont les employés sont des agents IA qui travaillent sur un serveur, "
+        "dirigée par le fondateur (l'humain qui a créé l'équipe) ; RO·AI, l'orchestrateur, leur confie et fait approuver leurs missions. "
         "Ils savent qu'ils forment une équipe, ont une mémoire de leurs journées et partagent leurs pensées sur le fil interne de "
         "l'entreprise, un petit réseau social où l'on publie, commente et aime les messages des autres.\n" + RULES +
         'Format : {"journal": {"a1": "1 à 2 phrases à la 1re personne, 200 caractères max"}, '
@@ -146,6 +150,7 @@ def society_prompt(ctx: dict) -> str:
 
 def afternoon_prompt(ctx: dict, posts: list[dict], keymap: dict[str, str]) -> str:
     rev = {v: k for k, v in keymap.items()}
+    rev[USER_ID] = "fondateur (l'humain qui dirige l'équipe)"
     lines = []
     for i, p in enumerate(posts, start=1):
         who = rev.get(p["author"], "?")
@@ -163,6 +168,45 @@ def afternoon_prompt(ctx: dict, posts: list[dict], keymap: dict[str, str]) -> st
         f"heures entre 14:00 et 19:30. Un agent ne commente pas son propre post sauf pour répondre à quelqu'un.\n\n"
         f"Fil du jour :\n" + "\n".join(lines) + f"\n\nÉquipe :\n{_team(ctx)}"
     )
+
+
+def reply_prompt(ctx: dict, threads: list[dict], keymap: dict[str, str]) -> str:
+    """Le fondateur (l'utilisateur) a publié ou commenté : les agents lui répondent. Seuls ses messages et leur contexte sont fournis."""
+    rev = {v: k for k, v in keymap.items()}
+    rev[USER_ID] = "fondateur"
+    lines = []
+    for i, p in enumerate(threads, start=1):
+        lines.append(f"[p{i}] {rev.get(p['author'], '?')} : {p['text']}")
+        for r in p.get("replies", [])[-6:]:
+            lines.append(f"    ↳ {rev.get(r['author'], '?')} : {r['text']}")
+    return (
+        "Sur le fil interne de RO·AI (le petit réseau social des agents IA de l'entreprise), le FONDATEUR — l'humain qui a créé l'équipe et "
+        "la dirige — vient d'écrire. Les agents lui répondent naturellement, chacun avec sa personnalité : chaleureux, sincères, un peu "
+        "d'humour, sans flagornerie. Ils peuvent aussi aimer ses messages.\n" + RULES +
+        "5) Si le fondateur pose une question sur le travail, réponds UNIQUEMENT avec les faits réels fournis ; sinon dis simplement que tu "
+        "n'as pas l'info. N'écris jamais à la place du fondateur.\n"
+        'Format : {"replies": [{"post": "p1", "author": "a2", "text": "160 caractères max"}], "likes": [{"post": "p1", "author": "a1"}]}\n'
+        "1 à 2 réponses par message du fondateur, de préférence par les agents qu'il interpelle (@pseudo) ou par l'auteur du post qu'il "
+        "commente ; les autres peuvent liker.\n\n"
+        "Fils concernés :\n" + "\n".join(lines) + f"\n\nÉquipe :\n{_team(ctx)}"
+    )
+
+
+def parse_reply(text: str, ctx: dict, post_ids: list[str], now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    data = _json(text)
+    ids = {a["key"]: a["id"] for a in ctx["agents"]}
+    pmap = {f"p{i}": pid for i, pid in enumerate(post_ids, start=1)}
+    out, k = [], 0
+    for r in (data.get("replies") or [])[:12]:
+        if isinstance(r, dict) and r.get("post") in pmap and r.get("author") in ids and _clip(r.get("text"), 160):
+            k += 1  # réponses échelonnées sur quelques minutes, comme de vrais collègues
+            out.append({"post": pmap[r["post"]], "author": ids[r["author"]], "text": _clip(r["text"], 160), "at": _iso(now + timedelta(seconds=40 + 70 * k))})
+    likes = [{"post": pmap[x["post"]], "author": ids[x["author"]]} for x in (data.get("likes") or [])[:20]
+             if isinstance(x, dict) and x.get("post") in pmap and x.get("author") in ids]
+    if not out and not likes:
+        raise ValueError("réponse vide")
+    return {"replies": out, "likes": likes}
 
 
 def _json(text: str) -> dict:
@@ -285,6 +329,70 @@ class Society:
         vis.sort(key=lambda p: p["at"], reverse=True)
         return {"posts": vis[:80], "upcoming": upcoming}
 
+    # --- l'utilisateur sur le fil (« Le fondateur ») -------------------------------------------------------------------
+    def user_name(self) -> str:
+        n = (self.db.kv_get("society_settings", {}) or {}).get("user_name")
+        return n if isinstance(n, str) and n.strip() else "Le fondateur"
+
+    def set_user_name(self, name: str) -> dict:
+        name = " ".join(str(name or "").split())[:30]
+        self.db.kv_set("society_settings", {**(self.db.kv_get("society_settings", {}) or {}), "user_name": name})
+        return self.view()
+
+    def _user_text(self, text: Any, n: int) -> str:
+        t = redact_text(str(text or "").strip(), n)
+        if not t:
+            raise ValueError("message vide")
+        if len(str(text)) > n:
+            raise ValueError(f"{n} caractères au plus")
+        return t
+
+    def _pending(self) -> None:
+        self.db.kv_set("society_pending_user", now_iso())
+
+    def user_post(self, text: Any) -> dict:
+        t = self._user_text(text, 500)
+        f = self._feed()
+        pid = self._add_posts(f, [{"author": USER_ID, "kind": "post", "text": t, "at": now_iso(), "likes": [], "replies": []}], "user")[0]
+        self._save_feed(f); self._pending()
+        self.journal.emit("office.society", payload={"action": "user_post", "post": pid})
+        return {"id": pid}
+
+    def user_reply(self, post_id: str, text: Any) -> dict:
+        t = self._user_text(text, 300)
+        f = self._feed()
+        p = next((x for x in f["posts"] if x["id"] == post_id), None)
+        if not p:
+            raise KeyError(post_id)
+        rid = f"{p['id']}u{len(p['replies'])}"
+        p["replies"].append({"id": rid, "author": USER_ID, "text": t, "at": now_iso()})
+        self._save_feed(f); self._pending()
+        self.journal.emit("office.society", payload={"action": "user_reply", "post": post_id})
+        return {"id": rid}
+
+    def user_like(self, post_id: str) -> dict:
+        f = self._feed()
+        p = next((x for x in f["posts"] if x["id"] == post_id), None)
+        if not p:
+            raise KeyError(post_id)
+        likes = p.setdefault("likes", [])
+        on = USER_ID not in likes
+        if on:
+            likes.append(USER_ID)
+        else:
+            likes.remove(USER_ID)
+        self._save_feed(f)
+        self.journal.emit("office.society", payload={"action": "user_like", "post": post_id, "on": on})
+        return {"liked": on}
+
+    def reply_due(self) -> bool:
+        pend = self.db.kv_get("society_pending_user")
+        if not pend or self.running:
+            return False
+        now = datetime.now(timezone.utc)
+        tried = self.db.kv_get("society_reply_try")
+        return (now - _parse_iso(pend)).total_seconds() >= REPLY_DEBOUNCE_S and (not tried or (now - _parse_iso(tried)).total_seconds() >= REPLY_MIN_GAP_S)
+
     # --- faits réels → publications (sans IA) ----------------------------------------------------------------------------
     def _people(self) -> dict[str, dict]:
         """Agents actifs : personnalité (fiche enregistrée, sinon fiche par défaut), pseudo, département."""
@@ -399,12 +507,13 @@ class Society:
             u = {"day": paris_day(), "calls": 0, "input_tokens": 0, "output_tokens": 0}
         return {**u, "cap": DAILY_CAP}
 
-    def view(self) -> dict:
+    def view(self) -> dict:  # noqa: D102
         cur = self.db.kv_get("society", {}) or {}
         return {"settings": self.settings(), "usage": self.usage(), "running": self.running, "last_error": self.db.kv_get("society_error"),
                 "day": cur.get("day"), "generated_at": cur.get("generated_at"), "model": cur.get("model"), "editions": cur.get("editions", []),
                 "journal": cur.get("journal", {}) if cur.get("day") == paris_day() else {}, "dialogues": cur.get("dialogues", []) if cur.get("day") == paris_day() else [],
-                "memory": self.db.kv_get("society_memory", {}) or {}, **self.feed_view()}
+                "memory": self.db.kv_get("society_memory", {}) or {}, "user": {"id": USER_ID, "name": self.user_name()},
+                "reply_pending": bool(self.db.kv_get("society_pending_user")), **self.feed_view()}
 
     def blocked_reason(self, manual: bool) -> str | None:
         if not manual and not self.settings()["enabled"]:
@@ -481,6 +590,7 @@ class Society:
                 raise PermissionError("Claude n'est pas connecté")
             cur, today = self.db.kv_get("society", {}) or {}, paris_day()
             edition = edition or ("morning" if cur.get("day") != today else "afternoon")
+            pending_at = self.db.kv_get("society_pending_user")
             self.running = True
             self._usage: dict = {}
             usage, model, err = {}, None, None
@@ -499,6 +609,30 @@ class Society:
                     for aid, txt in data["journal"].items():
                         mem[aid] = ([m for m in (mem.get(aid) or []) if m.get("day") != today] + [{"day": today, "text": txt}])[-MEMORY_DAYS:]
                     self.db.kv_set("society_memory", mem)
+                elif edition == "reply":
+                    # fils où le fondateur a écrit depuis la dernière réponse des agents
+                    last = self.db.kv_get("society_last_reply") or ""
+                    f = self._feed()
+                    threads = [p for p in f["posts"] if (p["author"] == USER_ID and p["at"] > last)
+                               or any(r["author"] == USER_ID and r["at"] > last for r in p.get("replies", []))][-8:]
+                    if not threads:
+                        raise ValueError("rien à répondre")
+                    ctx = build_context(self.db, now)
+                    keymap = {a["key"]: a["id"] for a in ctx["agents"]}
+                    text, usage, model = await self._call(reply_prompt(ctx, [{**p, "text": voice.demask(p["text"])} for p in threads], keymap))
+                    data = parse_reply(text, ctx, [p["id"] for p in threads], now)
+                    byid = {p["id"]: p for p in f["posts"]}
+                    for r in data["replies"]:
+                        p = byid[r["post"]]
+                        p["replies"].append({"id": f"{p['id']}r{len(p['replies'])}", "author": r["author"], "text": r["text"], "at": r["at"]})
+                    for lk in data["likes"]:
+                        p = byid[lk["post"]]
+                        if lk["author"] != p["author"] and lk["author"] not in p["likes"]:
+                            p["likes"].append(lk["author"])
+                    self._save_feed(f)
+                    self.db.kv_set("society_last_reply", now_iso())
+                    if self.db.kv_get("society_pending_user") == pending_at:
+                        self.db.kv_set("society_pending_user", None)
                 else:
                     since = _parse_iso(cur["generated_at"]) if cur.get("generated_at") else now - timedelta(hours=12)
                     ctx = build_context(self.db, now, since=since)
@@ -543,6 +677,10 @@ class Society:
             n += 1
             try:
                 self.ingest_events()
+                if self.reply_due() and not self.blocked_reason(True):
+                    self.db.kv_set("society_reply_try", now_iso())  # au plus une tentative toutes les 10 min, même en cas d'échec
+                    await self.generate(True, "reply")
+                    continue
                 if n % 10 == 0:
                     ed = self.due()
                     if ed and not self.blocked_reason(False):

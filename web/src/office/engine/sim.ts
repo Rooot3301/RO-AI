@@ -403,7 +403,7 @@ export class OfficeWorld {
     let kind: number = G.NONE, anim: Anim = 'stand';
     switch (v.place) {
       case 'none': kind = G.EXIT; break;
-      case 'desk': kind = G.DESK; anim = v.pose === 'terminal' ? 'terminal' : v.pose === 'read' ? 'read' : v.pose === 'web' ? 'web' : v.pose === 'alarm' ? 'alarm' : v.pose === 'quota' ? 'quota' : 'type'; break;
+      case 'desk': kind = G.DESK; anim = v.pose === 'terminal' ? 'terminal' : v.pose === 'read' ? 'read' : v.pose === 'web' ? 'web' : v.pose === 'alarm' ? 'alarm' : v.pose === 'quota' ? 'quota' : v.pose === 'idle' ? 'sit' : 'type'; break;
       case 'stand': kind = G.STAND; anim = v.pose === 'cheer' ? 'cheer' : 'wait'; break;
       case 'approval': kind = G.APPROVAL; anim = 'hand'; break;
       case 'meeting': kind = G.MEET; anim = v.pose === 'type' ? 'type' : 'sit'; break;

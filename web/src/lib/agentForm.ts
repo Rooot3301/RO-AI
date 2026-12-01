@@ -9,6 +9,10 @@ export interface AgentForm {
   max_runtime_s: string; require_approval: boolean; web_search: boolean; reasoning_effort: ReasoningEffort | ''; discord_report: boolean; discord_brief: boolean; discord_style: 'embed' | 'text' | 'both'; discord_public: boolean; network_domains: string[]; unrestricted: boolean; autonomous: boolean; mcp: McpRow[];
   /** Claude : mode léger (mission à la place des consignes système de Claude Code) et fichier mémoire joint. */
   lean: boolean; memory_file: string;
+  /** Conscience d'équipe : hiérarchie, collègues, journal et fil ajoutés à la mission à chaque exécution. */
+  team_context: boolean;
+  /** Bibliothèque : rapport précédent de la même série joint à la mission (planning, livraisons). */
+  recall_previous: boolean;
 }
 export type FormErrors = Record<string, string>;
 
@@ -24,7 +28,7 @@ export const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export function emptyForm(): AgentForm {
   return {
     name: '', slug: '', description: '', provider: 'claude', model: '', mission: '', default_prompt: '', department: '',
-    domain: 'perso', sprite: 0, enabled: true, allowed_tools: [], permission_mode: 'dontAsk', sandbox: 'read-only', web_search: false, reasoning_effort: '', discord_report: false, discord_brief: false, discord_style: 'embed', discord_public: false, network_domains: [], unrestricted: false, autonomous: false, lean: false, memory_file: '',
+    domain: 'perso', sprite: 0, enabled: true, allowed_tools: [], permission_mode: 'dontAsk', sandbox: 'read-only', web_search: false, reasoning_effort: '', discord_report: false, discord_brief: false, discord_style: 'embed', discord_public: false, network_domains: [], unrestricted: false, autonomous: false, lean: false, memory_file: '', team_context: true, recall_previous: true,
     max_runtime_s: '', require_approval: false, mcp: [],
   };
 }
@@ -37,7 +41,7 @@ export function agentToForm(a: Agent): AgentForm {
     name: a.name, slug: a.slug ?? '', description: a.description ?? '', provider: a.provider, model: a.model ?? '',
     mission: a.mission ?? '', default_prompt: a.default_prompt ?? '', department: a.department ?? '', domain: a.domain ?? 'pro',
     sprite: a.avatar?.sprite ?? 0, enabled: a.enabled ?? true,
-    allowed_tools: [...(c.allowed_tools ?? [])], permission_mode: c.permission_mode ?? 'dontAsk', sandbox: c.sandbox ?? 'read-only', web_search: !!c.web_search, reasoning_effort: c.reasoning_effort ?? '', discord_report: !!c.discord_report, discord_brief: !!c.discord_brief, discord_style: c.discord_style ?? 'embed', discord_public: !!c.discord_public, network_domains: [...(c.network_domains ?? [])], unrestricted: !!c.unrestricted, autonomous: !!(c.unrestricted && c.autonomous), lean: !!c.lean, memory_file: c.memory_file ?? '',
+    allowed_tools: [...(c.allowed_tools ?? [])], permission_mode: c.permission_mode ?? 'dontAsk', sandbox: c.sandbox ?? 'read-only', web_search: !!c.web_search, reasoning_effort: c.reasoning_effort ?? '', discord_report: !!c.discord_report, discord_brief: !!c.discord_brief, discord_style: c.discord_style ?? 'embed', discord_public: !!c.discord_public, network_domains: [...(c.network_domains ?? [])], unrestricted: !!c.unrestricted, autonomous: !!(c.unrestricted && c.autonomous), lean: !!c.lean, memory_file: c.memory_file ?? '', team_context: !!c.team_context, recall_previous: c.recall_previous !== false,
     max_runtime_s: c.max_runtime_s != null ? String(c.max_runtime_s) : '', require_approval: c.require_approval ?? false,
     mcp: (c.mcp_servers ?? []).map((m) => ({
       key: newKey(), name: m.name, command: m.command, args: (m.args ?? []).join('\n'),
@@ -107,6 +111,8 @@ export function formToInput(f: AgentForm): AgentInput {
   // le mode libre impose l'approbation (règle serveur), sauf mode autonome choisi explicitement
   config.require_approval = f.unrestricted && !auto ? true : f.require_approval;
   if (f.discord_report) config.discord_report = true;
+  if (f.team_context) config.team_context = true;
+  if (!f.recall_previous) config.recall_previous = false;
   if (f.discord_brief) config.discord_brief = true;
   if ((f.discord_report || f.discord_brief) && f.discord_style !== 'embed') config.discord_style = f.discord_style;
   if ((f.discord_report || f.discord_brief) && f.discord_public) config.discord_public = true;

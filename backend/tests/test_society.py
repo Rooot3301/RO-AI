@@ -140,3 +140,36 @@ def test_welcome_post_for_new_agent(client):
     assert soc.ingest_events() == 1
     p = next(x for x in soc._feed()["posts"] if x.get("tag") == "welcome")
     assert p["author"] == b["id"] and p["tag"] == "welcome" and p["kind"] == "event"
+
+
+def test_founder_posts_comments_likes_and_agents_reply(client):
+    import asyncio
+    a = client.post("/api/agents", json=AGENT).json(); client.post("/api/agents", json={**AGENT, "name": "Second"})
+    soc = client.app_state.society
+    r = client.post("/api/office/society/posts", json={"text": "Salut l'équipe, bonne semaine à tous ! token=sk-ant-oat01-SECRETSECRETSECRET"})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+    v = client.get("/api/office/society").json()
+    mine = next(p for p in v["posts"] if p["id"] == pid)
+    assert mine["author"] == "__user__" and "SECRET" not in mine["text"] and v["user"]["name"] == "Le fondateur" and v["reply_pending"]
+    assert client.post("/api/office/society/posts", json={"text": "   "}).status_code == 422
+    assert client.post("/api/office/society/posts", json={"text": "x" * 501}).status_code == 422
+    assert client.post(f"/api/office/society/posts/{pid}/like").json() == {"liked": True}
+    assert client.post(f"/api/office/society/posts/{pid}/like").json() == {"liked": False}
+    assert client.post("/api/office/society/posts/p999/replies", json={"text": "?"}).status_code == 404
+    # pas avant le délai (on laisse le temps d'écrire plusieurs messages)
+    assert not soc.reply_due()
+    client.app_state.db.kv_set("society_pending_user", "2020-01-01T00:00:00Z")
+    assert soc.reply_due()
+    asyncio.run(soc.generate(True, "reply"))
+    p = next(x for x in soc._feed()["posts"] if x["id"] == pid)
+    agents = {x["id"] for x in client.get("/api/agents").json()}
+    assert len(p["replies"]) == 1 and p["replies"][0]["author"] in agents and p["replies"][0]["at"] > p["at"]  # seule réponse d'un agent connu
+    assert len(p["likes"]) == 1 and not client.get("/api/office/society").json()["reply_pending"]
+    # le nom réel n'est jamais envoyé : seul « fondateur » apparaît dans le prompt
+    client.put("/api/office/society/settings", json={"user_name": "Alex"})
+    assert client.get("/api/office/society").json()["user"]["name"] == "Alex"
+    from roai.society import build_context, reply_prompt
+    ctx = build_context(client.app_state.db)
+    prompt = reply_prompt(ctx, [p], {x["key"]: x["id"] for x in ctx["agents"]})
+    assert "Alex" not in prompt and "fondateur" in prompt

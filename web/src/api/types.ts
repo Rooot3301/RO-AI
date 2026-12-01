@@ -18,6 +18,9 @@ export interface AgentConfig {
   sandbox?: 'read-only' | 'workspace-write'; max_runtime_s?: number; require_approval?: boolean; web_search?: boolean; reasoning_effort?: ReasoningEffort; discord_report?: boolean; discord_brief?: boolean; discord_style?: 'embed' | 'text' | 'both'; discord_public?: boolean; network_domains?: string[]; unrestricted?: boolean; autonomous?: boolean; mcp_servers?: McpServer[];
   /** Claude : mode léger et fichier mémoire du dossier de l'agent joint aux consignes. */
   lean?: boolean; memory_file?: string;
+  /** Conscience d'équipe (contexte ajouté à la mission à chaque exécution). */
+  team_context?: boolean;
+  recall_previous?: boolean;
 }
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
 /** Modèle proposé par le client Codex (lu dans son cache local). */
@@ -182,5 +185,28 @@ export interface OfficeSociety {
   settings: { enabled: boolean }; usage: { day: string; calls: number; input_tokens: number; output_tokens: number; cap: number };
   running: boolean; last_error: { at: string; message: string } | null; blocked: string | null;
   day: string | null; generated_at: string | null; model: string | null;
+  /** L'utilisateur sur le fil (« Le fondateur » par défaut) et réponse des agents en attente. */
+  user?: { id: string; name: string }; reply_pending?: boolean;
   journal: Record<string, string>; posts: SocietyPost[]; upcoming: number; editions: string[]; dialogues: SocietyDialogue[]; memory: Record<string, { day: string; text: string }[]>;
 }
+
+// --- Sauvegardes locales — voir docs/API.md « Sauvegardes » ---
+export interface BackupItem { name: string; bytes: number; created_at: string; manual: boolean; integrity: string | null; contents: Record<string, number>; skipped: string[]; duration_ms: number | null }
+export interface BackupReport {
+  settings: { enabled: boolean; hour: number; keep: number }; running: boolean; backups: BackupItem[];
+  last: { at: string; ok: boolean; name: string | null; bytes: number; manual: boolean; error: string | null } | null;
+  next_at: string | null; total_bytes: number; disk: { free: number; total: number }; location: string; includes: string[]; excludes: string[];
+}
+
+/** Bibliothèque : rapports réels rangés par rayon (département) → collection (agent) → série (planning, livraisons, ponctuel). */
+export interface LibrarySeriesRef { key: string; name: string; n: number }
+export interface LibraryItem {
+  run_id: string; agent_id: string; agent_name: string; department: string; domain: string; trigger: string;
+  series: LibrarySeriesRef; title: string; excerpt: string; finished_at: string; chars: number;
+  model: string | null; provider: string; tokens: number; file?: string | null;
+}
+export interface LibraryTreeSeries { key: string; name: string; count: number; last_at: string | null }
+export interface LibraryTreeAgent { id: string; name: string; count: number; series: LibraryTreeSeries[] }
+export interface LibraryTreeDept { name: string; count: number; agents: LibraryTreeAgent[] }
+export interface LibraryList { items: LibraryItem[]; total: number; all: number; tree: LibraryTreeDept[]; dir: string }
+export interface LibraryDoc extends LibraryItem { markdown: string; prompt: string; series_total: number; prev: string | null; next: string | null; document: string }

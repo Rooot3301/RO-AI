@@ -43,6 +43,8 @@ class AgentConfigIn(BaseModel):
     discord_style: Literal["embed", "text", "both"] | None = None  # format des rapports par webhook : embed (défaut), texte classique, les deux
     reasoning_effort: Literal["low", "medium", "high", "xhigh", "max", "ultra"] | None = None  # Codex : effort de raisonnement
     web_search: bool | None = None  # Codex : recherche web native (hébergée par OpenAI ; le shell reste sans réseau)
+    team_context: bool | None = None  # conscience d'équipe : hiérarchie, collègues, journal et fil ajoutés à la mission à chaque exécution
+    recall_previous: bool | None = None  # rapport précédent de la même série (planning, livraisons) ajouté à la mission ; absent = oui
     lean: bool | None = None  # Claude : mode léger (outils autorisés seuls, mission à la place des consignes système de Claude Code)
     memory_file: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")  # mode léger : fichier du dossier de l'agent joint aux consignes
     mcp_servers: list[McpServerIn] | None = Field(default=None, max_length=10)

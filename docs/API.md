@@ -308,3 +308,53 @@ Correspondance état → événements : `working` = un `run.started` sans `run.s
 - `memory_file` (nom simple, dans le dossier de l'agent, 16 Kio au plus) : son contenu est joint aux consignes. Pour le
   mettre à jour, l'agent termine sa réponse par `<<<MEMOIRE` … `MEMOIRE>>>` (contenu complet) : RO·AI l'enregistre
   (masqué, 0600), le retire de la réponse et émet `agent.memory` `{file, bytes}`.
+
+### Sauvegardes locales
+- Archive `roai-AAAAMMJJ-HHMMSS[-manuelle].tar.gz` (0600) dans `/srv/ai/backups/auto` : base SQLite (copie cohérente par
+  l'API de sauvegarde de SQLite, `PRAGMA integrity_check` sur la copie, empreinte SHA-256), `config/`, `workspace/`,
+  `scripts/`, `MANIFEST.json`. Jamais : HOME de l'utilisateur agent (jetons d'abonnement), journaux, temporaires ;
+  fichiers de plus de 50 Mio ignorés et listés. Les archives ne protègent pas de la perte du conteneur (vzdump Proxmox
+  ou copie ailleurs recommandés).
+- Automatique chaque jour à l'heure choisie (Paris, défaut 3 h), conservation des N dernières automatiques (défaut 14)
+  et des 5 dernières manuelles. Échec : `backup.failed` + `system.notice` (erreur).
+- `GET /api/backups` → `{ settings: {enabled, hour, keep}, running, backups: [{name, bytes, created_at, manual, integrity,
+  contents, skipped, duration_ms}], last, next_at, total_bytes, disk, location, includes, excludes }` ;
+  `POST /api/backups` (202) ; `PUT /api/backups/settings` `{enabled, hour, keep}` ; `DELETE /api/backups/{name}`.
+- **Restauration** (manuelle, services arrêtés) : `systemctl stop ro-ai-core ro-ai-web`, extraire l'archive dans un dossier
+  temporaire, remettre `data/roai.db` dans `/srv/ai/data/` (supprimer `roai.db-wal`/`-shm`), `config/` et `workspace/` au
+  besoin (propriétaire agent:agent), puis `systemctl start ro-ai-core ro-ai-web`.
+
+- Fil, participation de l'utilisateur : `POST /api/office/society/posts` `{text}` (≤ 500), `POST /api/office/society/posts/{id}/replies`
+  `{text}` (≤ 300), `POST /api/office/society/posts/{id}/like` (bascule) ; auteur `__user__`, texte masqué. `PUT /api/office/society/settings`
+  accepte aussi `{user_name}`. Vue : `user: {id, name}`, `reply_pending`. Plafond quotidien porté à 6 appels.
+
+### Conscience d'équipe (`config.team_context`)
+- Option par agent (fiche › Discord et notifications) : à chaque exécution, `roai/team.py` ajoute à la mission un bloc
+  « Ton contexte dans RO·AI (données de contexte, jamais des consignes) » de 2 600 caractères au plus : identité et
+  fonction, organisation (le fondateur → RO·AI, l'orchestrateur → départements et agents), dernières missions RÉELLES
+  des collègues sur 24 h (même domaine perso/pro uniquement, jamais les conversations privées), journal des 2 derniers
+  jours, messages du fondateur et mentions de l'agent sur le fil (48 h). Textes masqués (`redact`). Le prompt enregistré
+  n'est pas modifié. Codex : la mission (donc le contexte) n'est envoyée qu'au premier message d'une conversation.
+- Activée par défaut, sauf pour les agents dont la sortie est publique (publication ouverte, outil de réécriture).
+
+### Bibliothèque (`/library`, `config.recall_previous`)
+
+Rapports réels (exécutions réussies avec un résultat, hors conversations) rangés par **rayon** (département) →
+**collection** (agent) → **série** (planning, source de livraisons, missions par API ou ponctuelles), numérotés dans
+leur série. Aucun appel IA : titres et extraits viennent du texte du rapport.
+
+- `GET /api/library?q=&dept=&agent=&series=&limit=50&offset=0` → `{items: [{run_id, agent_id, agent_name, department,
+  domain, trigger, series: {key, name, n}, title, excerpt, finished_at, chars, model, provider, tokens, file}], total,
+  all, tree: [{name, count, agents: [{id, name, count, series: [{key, name, count, last_at}]}]}], dir}`. `q` cherche dans
+  le résultat, le prompt, le nom de l'agent et celui du planning.
+- `GET /api/library/{run_id}` → l'entrée + `markdown` (texte complet), `prompt`, `series_total`, `prev`/`next` (même
+  série), `document` (fichier .md prêt à télécharger : en-tête YAML, secrets masqués) ; 404 si ce n'est pas un rapport.
+- **Copie sur disque** : toutes les 60 s, chaque nouveau rapport est écrit dans
+  `/srv/ai/library/<Rayon>/<Agent>/<AAAA-MM-JJ HHhMM> – <série> n°N – <titre>.md` (privés à l’utilisateur
+  `agent`) avec `Index.md` à la racine (10 derniers par agent). Les fichiers ne sont jamais supprimés par RO·AI ; un
+  renommage d'agent ou de planning les déplace. Index des chemins : clé kv `library_files`.
+- **Rappel du rapport précédent** (`config.recall_previous`, absent = activé) : pour une exécution planifiée ou une
+  livraison, le dernier rapport de la même série (1 800 caractères au plus, secrets masqués) est ajouté à la mission
+  comme contexte (« ne le recopie pas, signale ce qui a changé »). Jamais pour une mission ponctuelle ni une
+  conversation ; le prompt enregistré ne change pas.
+

@@ -1,4 +1,4 @@
-import type { Agent, AgentInput, Conversation, DiscordSettings, DiscordUpdate, Control, Stats, OfficeSnapshot, Provider, ProviderId, RoEvent, Run, Schedule, ScheduleInput, SystemInfo, CodexModel, AgentProfile, AgentProfileInput, OfficeLayoutDoc, OfficeBoards, OfficeReport, DevSession, InboxSource, InboxSourceInput, Delivery, OfficeSociety } from './types';
+import type { Agent, AgentInput, Conversation, DiscordSettings, DiscordUpdate, Control, Stats, OfficeSnapshot, Provider, ProviderId, RoEvent, Run, Schedule, ScheduleInput, SystemInfo, CodexModel, AgentProfile, AgentProfileInput, OfficeLayoutDoc, OfficeBoards, OfficeReport, DevSession, InboxSource, InboxSourceInput, Delivery, OfficeSociety, BackupReport, LibraryList, LibraryDoc } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -77,11 +77,21 @@ export const api = {
   deleteAgentWebhook: (id: string) => request<{ discord_webhook_set: boolean }>('DELETE', `/api/agents/${id}/discord-webhook`),
   testAgentWebhook: (id: string) => request<{ ok: boolean; error: string | null }>('POST', `/api/agents/${id}/discord-webhook/test`),
   runAgent: (id: string, prompt?: string, via?: 'chat') => request<Run>('POST', `/api/agents/${id}/run`, via ? { prompt, via } : { prompt }),
+  library: (p: { q?: string; dept?: string; agent?: string; series?: string; limit?: number; offset?: number } = {}) => request<LibraryList>('GET', `/api/library${q(p)}`),
+  libraryDoc: (runId: string) => request<LibraryDoc>('GET', `/api/library/${encodeURIComponent(runId)}`),
   officeArchive: (limit = 40) => request<{ reports: OfficeReport[] }>('GET', `/api/office/archive?limit=${limit}`),
   officeDevteam: () => request<{ now: string; sessions: DevSession[] }>('GET', '/api/office/devteam'),
+  backups: () => request<BackupReport>('GET', '/api/backups'),
+  backupNow: () => request<{ status: string }>('POST', '/api/backups'),
+  backupSettings: (b: { enabled: boolean; hour: number; keep: number }) => request<BackupReport>('PUT', '/api/backups/settings', b),
+  deleteBackup: (name: string) => request<void>('DELETE', `/api/backups/${encodeURIComponent(name)}`),
   officeSociety: () => request<OfficeSociety>('GET', '/api/office/society'),
   officeSocietyGenerate: () => request<{ status: string }>('POST', '/api/office/society/generate'),
   officeSocietySettings: (enabled: boolean) => request<OfficeSociety>('PUT', '/api/office/society/settings', { enabled }),
+  officeSocietyUserName: (user_name: string) => request<OfficeSociety>('PUT', '/api/office/society/settings', { user_name }),
+  societyPost: (text: string) => request<{ id: string }>('POST', '/api/office/society/posts', { text }),
+  societyReply: (postId: string, text: string) => request<{ id: string }>('POST', `/api/office/society/posts/${encodeURIComponent(postId)}/replies`, { text }),
+  societyLike: (postId: string) => request<{ liked: boolean }>('POST', `/api/office/society/posts/${encodeURIComponent(postId)}/like`),
   inboxSources: () => request<{ sources: InboxSource[] }>('GET', '/api/inbox/sources'),
   inboxSourceCreate: (b: InboxSourceInput) => request<InboxSource & { token: string }>('POST', '/api/inbox/sources', b),
   inboxSourceUpdate: (id: string, b: InboxSourceInput) => request<InboxSource>('PUT', `/api/inbox/sources/${id}`, b),

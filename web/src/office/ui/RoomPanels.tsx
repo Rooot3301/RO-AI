@@ -29,6 +29,7 @@ export function LibraryPanel({ refreshKey, now, onClose, onPickAgent }: { refres
           <h2>Bibliothèque</h2>
           <p>Archives des rapports : les derniers résultats réels des missions réussies (hors conversations). Quand une mission se termine avec un résultat, l’agent vient le ranger ici.</p>
           <span className="office-badge">{reports ? `${reports.length} rapport${reports.length > 1 ? 's' : ''}` : '…'}</span>
+          <Link to="/library" className="office-textbtn">Ouvrir la bibliothèque →</Link>
         </div>
         <button type="button" className="office-iconbtn" onClick={onClose} aria-label="Fermer le panneau">×</button>
       </header>
@@ -55,7 +56,7 @@ export function LibraryPanel({ refreshKey, now, onClose, onPickAgent }: { refres
               <p className={`office-reports__text untrusted${open === r.run_id ? ' is-open' : ''}`}>{r.preview}{r.chars > r.preview.length ? '…' : ''}</p>
               <div className="office-reports__actions">
                 <button type="button" className="office-textbtn" onClick={() => setOpen((o) => (o === r.run_id ? null : r.run_id))}>{open === r.run_id ? 'Réduire' : 'Déplier'}</button>
-                <Link to={`/runs/${r.run_id}`} className="office-textbtn">Rapport complet ({r.chars < 1000 ? `${r.chars} caractères` : `${(r.chars / 1000).toFixed(r.chars < 10_000 ? 1 : 0).replace('.', ',')} k caractères`})</Link>
+                <Link to={`/library/${r.run_id}`} className="office-textbtn">Lire le rapport ({r.chars < 1000 ? `${r.chars} caractères` : `${(r.chars / 1000).toFixed(r.chars < 10_000 ? 1 : 0).replace('.', ',')} k caractères`})</Link>
               </div>
             </li>
           ))}
@@ -72,13 +73,13 @@ export function MeetingPanel({ agents, now, onClose, onPickAgent, onOpenChat }: 
       <header className="office-inspector__head">
         <div className="office-inspector__title">
           <h2>Salle de réunion</h2>
-          <p>Les agents avec qui tu discutes (page Chat ou /parler sur Discord) s’y installent pendant l’échange, et y restent 5 minutes après leur dernière réponse. Aucune réunion entre agents n’est simulée.</p>
+          <p>Les conversations en cours ou récentes (page Chat, onglet Discuter ou /parler sur Discord). Les agents répondent depuis leur poste : leur écran affiche la discussion, et le reste 5 minutes après leur dernière réponse. Aucune réunion entre agents n’est simulée.</p>
           <span className={`office-badge${talking.length ? ' office-badge--working' : ''}`}>{talking.length ? `${talking.length} conversation${talking.length > 1 ? 's' : ''}` : 'Salle disponible'}</span>
         </div>
         <button type="button" className="office-iconbtn" onClick={onClose} aria-label="Fermer le panneau">×</button>
       </header>
       <div className="office-inspector__body">
-        {talking.length === 0 && <p className="office-dim">Personne en conversation. Clique sur un agent puis « Discuter », ou écris-lui avec /parler sur Discord : il viendra s’asseoir ici.</p>}
+        {talking.length === 0 && <p className="office-dim">Personne en conversation. Clique sur un agent puis « Discuter », ou écris-lui avec /parler sur Discord.</p>}
         <ul className="office-events">
           {talking.map((a) => (
             <li key={a.id}>

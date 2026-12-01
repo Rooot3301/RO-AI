@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { IconAgents, IconBridge, IconInbox, IconLog, IconOffice, IconProviders, IconRuns, IconSchedule, IconSettings, IconStats } from '../ui/icons';
+import { IconAgents, IconBridge, IconFeed, IconInbox, IconLibrary, IconLog, IconOffice, IconProviders, IconRuns, IconSchedule, IconSettings, IconStats } from '../ui/icons';
 
 export interface NavItem { to: string; label: string; icon: ComponentType; end?: boolean; group: string }
 export const NAV: NavItem[] = [
@@ -11,6 +11,8 @@ export const NAV: NavItem[] = [
   { to: '/logs', label: 'Journal', icon: IconLog, group: 'Observation' },
   { to: '/stats', label: 'Consommation', icon: IconStats, group: 'Observation' },
   { to: '/office', label: 'Bureau virtuel', icon: IconOffice, group: 'Observation' },
+  { to: '/feed', label: 'Fil interne', icon: IconFeed, group: 'Observation' },
+  { to: '/library', label: 'Bibliothèque', icon: IconLibrary, group: 'Observation' },
   { to: '/providers', label: 'Fournisseurs', icon: IconProviders, group: 'Système' },
   { to: '/settings', label: 'Paramètres', icon: IconSettings, group: 'Système' },
 ];
